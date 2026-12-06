@@ -1,0 +1,206 @@
+from datetime import datetime
+import json
+import os
+import re
+
+DATA_FILE = "smart_notes.json"
+
+# Keywords used to automatically categorize notes
+CATEGORY_RULES = {
+    "Work & Tasks": [
+        "meeting",
+        "deadline",
+        "project",
+        "email",
+        "client",
+        "task",
+        "todo",
+        "presentation",
+        "call",
+    ],
+    "Finance": [
+        "budget",
+        "bill",
+        "pay",
+        "invoice",
+        "money",
+        "expense",
+        "bank",
+        "tax",
+        "salary",
+        "buy",
+    ],
+    "Ideas & Learning": [
+        "idea",
+        "learn",
+        "book",
+        "read",
+        "concept",
+        "build",
+        "app",
+        "study",
+        "code",
+        "research",
+    ],
+    "Personal & Health": [
+        "gym",
+        "doctor",
+        "grocery",
+        "family",
+        "workout",
+        "health",
+        "dinner",
+        "birthday",
+        "trip",
+    ],
+}
+
+
+def load_notes():
+  if not os.path.exists(DATA_FILE):
+    return []
+  with open(DATA_FILE, "r", encoding="utf-8") as f:
+    try:
+      return json.load(f)
+    except json.JSONDecodeError:
+      return []
+
+
+def save_notes(notes):
+  with open(DATA_FILE, "w", encoding="utf-8") as f:
+    json.dump(notes, f, indent=4)
+
+
+def detect_category(text):
+  text_lower = text.lower()
+  scores = {category: 0 for category in CATEGORY_RULES}
+
+  for category, keywords in CATEGORY_RULES.items():
+    for word in keywords:
+      if re.search(rf"\b{re.escape(word)}\b", text_lower):
+        scores[category] += 1
+
+  best_category = max(scores, key=scores.get)
+  return best_category if scores[best_category] > 0 else "General"
+
+
+def extract_tags(text):
+  return list(set(re.findall(r"#(\w+)", text.lower())))
+
+
+def add_note(notes):
+  print("\n--- Add a New Note ---")
+  title = input("Title: ").strip()
+  content = input("Note content (use #tags anywhere): ").strip()
+
+  if not title and not content:
+    print("Empty note discarded.")
+    return
+
+  category = detect_category(f"{title} {content}")
+  tags = extract_tags(f"{title} {content}")
+
+  note = {
+      "id": len(notes) + 1,
+      "title": title or "Untitled",
+      "content": content,
+      "category": category,
+      "tags": tags,
+      "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+  }
+
+  notes.append(note)
+  save_notes(notes)
+  print(f"\nSaved! Auto-assigned to [{category}] | Tags: {tags or 'None'}")
+
+
+def display_notes(notes):
+  if not notes:
+    print("\nNo notes found.")
+    return
+
+  print("\n" + "=" * 50)
+  for n in notes:
+    tags_str = " ".join(f"#{t}" for t in n["tags"]) if n["tags"] else ""
+    print(f"[{n['id']}] {n['title']} ({n['category']}) - {n['created_at']}")
+    print(f"    {n['content']}")
+    if tags_str:
+      print(f"    Tags: {tags_str}")
+    print("-" * 50)
+
+
+def view_by_category(notes):
+  categories = sorted(set(n["category"] for n in notes))
+  if not categories:
+    print("\nNo categories available yet.")
+    return
+
+  print("\nAvailable Categories:", ", ".join(categories))
+  choice = input("Enter category name: ").strip().lower()
+  filtered = [n for n in notes if n["category"].lower() == choice]
+  display_notes(filtered)
+
+
+def search_notes(notes):
+  query = input("\nSearch keyword or #tag: ").strip().lower().lstrip("#")
+  results = [
+      n
+      for n in notes
+      if query in n["title"].lower()
+      or query in n["content"].lower()
+      or query in n["tags"]
+  ]
+  display_notes(results)
+
+
+def delete_note(notes):
+  display_notes(notes)
+  if not notes:
+    return
+  try:
+    note_id = int(input("\nEnter Note ID to delete: "))
+    updated = [n for n in notes if n["id"] != note_id]
+    if len(updated) == len(notes):
+      print("ID not found.")
+    else:
+      for idx, n in enumerate(updated, start=1):
+        n["id"] = idx
+      notes[:] = updated
+      save_notes(notes)
+      print("Note deleted.")
+  except ValueError:
+    print("Invalid input. Enter a number.")
+
+
+def main():
+  notes = load_notes()
+  while True:
+    print("\n=== SMART NOTES ORGANIZER ===")
+    print("1. Add Note (Auto-Categorize)")
+    print("2. View All Notes")
+    print("3. Filter by Category")
+    print("4. Search Notes / Tags")
+    print("5. Delete a Note")
+    print("6. Exit")
+
+    choice = input("Choose an option (1-6): ").strip()
+
+    if choice == "1":
+      add_note(notes)
+    elif choice == "2":
+      display_notes(notes)
+    elif choice == "3":
+      view_by_category(notes)
+    elif choice == "4":
+      search_notes(notes)
+    elif choice == "5":
+      delete_note(notes)
+    elif choice == "6":
+      print("Goodbye!")
+      break
+    else:
+      print("Invalid option. Try again.")
+
+
+if __name__ == "__main__":
+  main()
